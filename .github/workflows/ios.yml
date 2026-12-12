@@ -34,3 +34,6 @@ jobs:
         with:
           name: AppleYTMusic-IPA
           path: AppleYTMusic.ipa
+      
+      - name: Build iOS (No Codesign)
+        run: flutter build ios --release --no-codesign -v
