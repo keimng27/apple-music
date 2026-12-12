@@ -320,6 +320,13 @@ class LibraryTab extends StatelessWidget {
   }
 }
 
+class _GenreItem {
+  final String name;
+  final String query;
+  final Color color;
+  const _GenreItem(this.name, this.query, this.color);
+}
+
 class SearchTab extends StatefulWidget {
   const SearchTab({super.key});
 
@@ -333,13 +340,13 @@ class _SearchTabState extends State<SearchTab> {
   bool searching = false;
   String? error;
 
-  final List> _genres = const [
-    {'name': 'Nhạc Việt Hot', 'query': 'nhạc việt thịnh hành', 'color': Color(0xFFFA243C)},
-    {'name': 'US-UK Hits', 'query': 'US UK top hits', 'color': Color(0xFF3478F6)},
-    {'name': 'Lofi Chill', 'query': 'lofi chill beats', 'color': Color(0xFF5856D6)},
-    {'name': 'Rap Việt', 'query': 'rap việt hay nhất', 'color': Color(0xFFFF9500)},
-    {'name': 'Ballad Buồn', 'query': 'nhạc ballad việt buồn', 'color': Color(0xFFAF52DE)},
-    {'name': 'Remix Sôi Động', 'query': 'nhạc remix tiktok', 'color': Color(0xFF30B0C7)},
+  final List<_GenreItem> _genres = const [
+    _GenreItem('Nhạc Việt Hot', 'nhạc việt thịnh hành', Color(0xFFFA243C)),
+    _GenreItem('US-UK Hits', 'US UK top hits', Color(0xFF3478F6)),
+    _GenreItem('Lofi Chill', 'lofi chill beats', Color(0xFF5856D6)),
+    _GenreItem('Rap Việt', 'rap việt hay nhất', Color(0xFFFF9500)),
+    _GenreItem('Ballad Buồn', 'nhạc ballad việt buồn', Color(0xFFAF52DE)),
+    _GenreItem('Remix Sôi Động', 'nhạc remix tiktok', Color(0xFF30B0C7)),
   ];
 
   Future<void> _doSearch(String q) async {
@@ -417,18 +424,18 @@ class _SearchTabState extends State<SearchTab> {
                     final g = _genres[i];
                     return GestureDetector(
                       onTap: () {
-                        _ctrl.text = g['name'];
-                        _doSearch(g['query']);
+                        _ctrl.text = g.name;
+                        _doSearch(g.query);
                       },
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: g['color'],
+                          color: g.color,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         alignment: Alignment.bottomLeft,
                         child: Text(
-                          g['name'],
+                          g.name,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
