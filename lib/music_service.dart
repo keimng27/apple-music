@@ -86,36 +86,52 @@ class MusicService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Dùng client iOS và AndroidVR để tránh bị YouTube chặn 403
-      final manifest = await _yt.videos.streams.getManifest(
-        song.id,
-        ytClients: [
-          YoutubeApiClient.ios,
-          YoutubeApiClient.androidVr,
-        ],
-      );
+      StreamManifest manifest;
+      try {
+        // Tầng 1: Dùng bộ 3 client ổn định nhất hiện tại
+        manifest = await _yt.videos.streams.getManifest(
+          song.id,
+          ytClients: [
+            YoutubeApiClient.androidVr,
+            YoutubeApiClient.androidSdkless,
+            YoutubeApiClient.ios,
+          ],
+        );
+      } catch (_) {
+        // Tầng 2: Fallback sang safari, tv, mediaConnect nếu bị YouTube từ chối
+        manifest = await _yt.videos.streams.getManifest(
+          song.id,
+          ytClients: [
+            YoutubeApiClient.safari,
+            YoutubeApiClient.tv,
+            YoutubeApiClient.mediaConnect,
+          ],
+        );
+      }
 
-      // 1. Ưu tiên audio-only chuẩn MP4 (AAC) cho iPhone
+      // Lọc ưu tiên MP4 (AAC) cho iPhone, dự phòng sang muxed MP4
       final mp4Audio = manifest.audioOnly
           .where((s) => s.container == StreamContainer.mp4)
           .toList();
-
-      // 2. Dự phòng sang muxed MP4 nếu audioOnly trống
       final mp4Muxed = manifest.muxed
           .where((s) => s.container == StreamContainer.mp4)
           .toList();
 
-      final StreamInfo streamInfo;
+      Uri streamUrl;
       if (mp4Audio.isNotEmpty) {
-        streamInfo = mp4Audio.withHighestBitrate();
+        streamUrl = mp4Audio.withHighestBitrate().url;
       } else if (mp4Muxed.isNotEmpty) {
-        streamInfo = mp4Muxed.withHighestBitrate();
+        streamUrl = mp4Muxed.withHighestBitrate().url;
+      } else if (manifest.audioOnly.isNotEmpty) {
+        streamUrl = manifest.audioOnly.withHighestBitrate().url;
       } else {
-        streamInfo = manifest.audioOnly.withHighestBitrate();
+        // Tầng 3: Lấy luồng HLS (.m3u8) gốc cho iOS
+        final hlsUrl = await _yt.videos.streams.getHttpLiveStreamUrl(VideoId(song.id));
+        streamUrl = Uri.parse(hlsUrl);
       }
 
       final source = AudioSource.uri(
-        streamInfo.url,
+        streamUrl,
         tag: MediaItem(
           id: song.id,
           title: song.title,
@@ -134,7 +150,7 @@ class MusicService extends ChangeNotifier {
       notifyListeners();
     }
   }
-
+  
   void togglePlayPause() {
     if (player.playing) {
       player.pause();
