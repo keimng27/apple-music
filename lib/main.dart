@@ -198,6 +198,7 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   List<SongItem> trending = [];
   bool loading = true;
+  String? error;
 
   @override
   void initState() {
@@ -206,12 +207,25 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadTrending() async {
-    final res = await MusicService.instance.search('top hits V-Pop US-UK 2026');
-    if (mounted) {
-      setState(() {
-        trending = res;
-        loading = false;
-      });
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final res = await MusicService.instance.search('nhạc trẻ V-Pop hot');
+      if (mounted) {
+        setState(() {
+          trending = res;
+          loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = 'Không tải được danh sách: $e';
+          loading = false;
+        });
+      }
     }
   }
 
@@ -225,7 +239,32 @@ class _HomeTabState extends State<HomeTab> {
             backgroundColor: Color(0xCC000000),
           ),
           if (loading)
-            const SliverFillRemaining(child: Center(child: CupertinoActivityIndicator()))
+            const SliverFillRemaining(
+              child: Center(child: CupertinoActivityIndicator()),
+            )
+          else if (error != null)
+            SliverFillRemaining(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: CupertinoColors.systemGrey),
+                      ),
+                      const SizedBox(height: 16),
+                      CupertinoButton.filled(
+                        onPressed: _loadTrending,
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.only(bottom: 140),
@@ -292,16 +331,38 @@ class _SearchTabState extends State<SearchTab> {
   final TextEditingController _ctrl = TextEditingController();
   List<SongItem> results = [];
   bool searching = false;
+  String? error;
+
+  final List> _genres = const [
+    {'name': 'Nhạc Việt Hot', 'query': 'nhạc việt thịnh hành', 'color': Color(0xFFFA243C)},
+    {'name': 'US-UK Hits', 'query': 'US UK top hits', 'color': Color(0xFF3478F6)},
+    {'name': 'Lofi Chill', 'query': 'lofi chill beats', 'color': Color(0xFF5856D6)},
+    {'name': 'Rap Việt', 'query': 'rap việt hay nhất', 'color': Color(0xFFFF9500)},
+    {'name': 'Ballad Buồn', 'query': 'nhạc ballad việt buồn', 'color': Color(0xFFAF52DE)},
+    {'name': 'Remix Sôi Động', 'query': 'nhạc remix tiktok', 'color': Color(0xFF30B0C7)},
+  ];
 
   Future<void> _doSearch(String q) async {
     if (q.trim().isEmpty) return;
-    setState(() => searching = true);
-    final res = await MusicService.instance.search(q);
-    if (mounted) {
-      setState(() {
-        results = res;
-        searching = false;
-      });
+    setState(() {
+      searching = true;
+      error = null;
+    });
+    try {
+      final res = await MusicService.instance.search(q);
+      if (mounted) {
+        setState(() {
+          results = res;
+          searching = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = 'Lỗi tìm kiếm: $e';
+          searching = false;
+        });
+      }
     }
   }
 
@@ -321,11 +382,66 @@ class _SearchTabState extends State<SearchTab> {
                 controller: _ctrl,
                 placeholder: 'Nghệ sĩ, bài hát, lời nhạc...',
                 onSubmitted: _doSearch,
+                onSuffixTap: () {
+                  _ctrl.clear();
+                  setState(() {
+                    results = [];
+                    error = null;
+                  });
+                },
               ),
             ),
           ),
           if (searching)
-            const SliverFillRemaining(child: Center(child: CupertinoActivityIndicator()))
+            const SliverFillRemaining(
+              child: Center(child: CupertinoActivityIndicator()),
+            )
+          else if (error != null)
+            SliverFillRemaining(
+              child: Center(
+                child: Text(error!, style: const TextStyle(color: CupertinoColors.systemGrey)),
+              ),
+            )
+          else if (results.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 140),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.7,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) {
+                    final g = _genres[i];
+                    return GestureDetector(
+                      onTap: () {
+                        _ctrl.text = g['name'];
+                        _doSearch(g['query']);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: g['color'],
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.bottomLeft,
+                        child: Text(
+                          g['name'],
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  childCount: _genres.length,
+                ),
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.only(bottom: 140),
@@ -460,6 +576,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       fit: BoxFit.cover,
                     ),
                   ),
+                  if (service.errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      service.errorMessage!,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFFFF6961), fontSize: 13),
+                    ),
+                  ],
                   const Spacer(),
                   Row(
                     children: [

@@ -45,6 +45,7 @@ class MusicService extends ChangeNotifier {
   List<SongItem> queue = [];
   List<SongItem> library = [];
   bool isLoading = false;
+  String? errorMessage;
 
   Future<void> init() async {
     if (!kIsWeb && (Platform.isIOS || Platform.isAndroid)) {
@@ -56,7 +57,6 @@ class MusicService extends ChangeNotifier {
     }
     await _loadLibrary();
 
-    // Tự động chuyển bài kế tiếp khi hết bài
     player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
         playNext();
@@ -67,7 +67,7 @@ class MusicService extends ChangeNotifier {
 
   Future<List<SongItem>> search(String query) async {
     if (query.trim().isEmpty) return [];
-    final results = await _yt.search.search('$query audio');
+    final results = await _yt.search.search(query);
     return results
         .map((v) => SongItem(
               id: v.id.value,
@@ -82,19 +82,37 @@ class MusicService extends ChangeNotifier {
     currentSong = song;
     if (newQueue != null) queue = newQueue;
     isLoading = true;
+    errorMessage = null;
     notifyListeners();
 
     try {
-      final manifest = await _yt.videos.streamsClient.getManifest(VideoId(song.id));
+      // Dùng client iOS và AndroidVR để tránh bị YouTube chặn 403
+      final manifest = await _yt.videos.streams.getManifest(
+        song.id,
+        ytClients: [
+          YoutubeApiClient.ios,
+          YoutubeApiClient.androidVr,
+        ],
+      );
 
-      // Bắt buộc lọc container MP4 (AAC) để AVPlayer của iOS phát được
+      // 1. Ưu tiên audio-only chuẩn MP4 (AAC) cho iPhone
       final mp4Audio = manifest.audioOnly
           .where((s) => s.container == StreamContainer.mp4)
           .toList();
 
-      final streamInfo = mp4Audio.isNotEmpty
-          ? mp4Audio.withHighestBitrate()
-          : manifest.audioOnly.withHighestBitrate();
+      // 2. Dự phòng sang muxed MP4 nếu audioOnly trống
+      final mp4Muxed = manifest.muxed
+          .where((s) => s.container == StreamContainer.mp4)
+          .toList();
+
+      final StreamInfo streamInfo;
+      if (mp4Audio.isNotEmpty) {
+        streamInfo = mp4Audio.withHighestBitrate();
+      } else if (mp4Muxed.isNotEmpty) {
+        streamInfo = mp4Muxed.withHighestBitrate();
+      } else {
+        streamInfo = manifest.audioOnly.withHighestBitrate();
+      }
 
       final source = AudioSource.uri(
         streamInfo.url,
@@ -109,7 +127,8 @@ class MusicService extends ChangeNotifier {
       await player.setAudioSource(source);
       await player.play();
     } catch (e) {
-      debugPrint('Lỗi phát nhạc: $e');
+      errorMessage = 'Không phát được bài này: $e';
+      debugPrint(errorMessage);
     } finally {
       isLoading = false;
       notifyListeners();
